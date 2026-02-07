@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# ADB Multi-Display Screenshot Tool
+# Version: 1.1
+# License: MIT
+#
+# Copyright (c) 2024 Pietro F. Maggi
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# ==============================================================================
+
+# --- Safety & Configuration ---
+set -u -o pipefail
+
+SCRIPT_VERSION="1.1"
+VERBOSE=false
+OUTPUT_DIR="."  # Default to current directory
+
+# --- Bash Version Check ---
+if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+    echo "Error: This script requires Bash 4.0 or newer." >&2
+    exit 1
+fi
+
+# --- Helper Functions ---
+
+print_help() {
+    echo "Usage: $(basename "$0") [OPTIONS]"
+    echo "Safely capture screenshots from all connected Android devices and displays."
+    echo ""
+    echo "Options:"
+    echo "  -o, --output DIR   Specify output directory (default: current directory)."
+    echo "  -v, --verbose      Enable extensive logging (debug mode)."
+    echo "  --version          Print script version."
+    echo "  -h, --help         Show this help message."
+    echo ""
+    echo "Example:"
+    echo "  $(basename "$0") -o ./screenshots/batch_1 -v"
+}
+
+log() {
+    local level="$1"
+    local message="$2"
+    local timestamp
+    timestamp=$(date +'%H:%M:%S')
+
+    case "${level}" in
+        "DEBUG")
+            if [ "${VERBOSE}" = true ]; then
+                echo "[${timestamp}] [DEBUG] ${message}" >&2
+            fi
+            ;;
+        "ERROR")
+            echo "[${timestamp}] [ERROR] ${message}" >&2
+            ;;
+        "INFO")
+            echo "[${timestamp}] [INFO]  ${message}"
+            ;;
+    esac
+}
+
+# --- Argument Parsing ---
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -o|--output)
+            if [[ -n "${2:-}" ]] && [[ ${2:0:1} != "-" ]]; then
+                OUTPUT_DIR="$2"
+                shift 2
+            else
+                echo "Error: Argument for '$1' is missing." >&2
+                exit 1
+            fi
+            ;;
+        -v|--verbose)
+            VERBOSE=true
+            shift
+            ;;
+        --version)
+            echo "${SCRIPT_VERSION}"
+            exit 0
+            ;;
+        -h|--help)
+            print_help
+            exit 0
+            ;;
+        *)
+            echo "Error: Unknown argument '$1'" >&2
+            print_help
+            exit 1
+            ;;
+    esac
+done
+
+# --- Pre-flight Checks ---
+
+# Check for ADB
+if ! command -v adb &> /dev/null; then
+    log "ERROR" "'adb' is not installed or not in your PATH."
+    exit 1
+fi
+
+# Check/Create Output Directory
+if [ ! -d "${OUTPUT_DIR}" ]; then
+    log "INFO" "Creating output directory: ${OUTPUT_DIR}"
+    if ! mkdir -p "${OUTPUT_DIR}"; then
+        log "ERROR" "Failed to create directory '${OUTPUT_DIR}'. Check permissions."
+        exit 1
+    fi
+fi
+
+# Check Write Permissions
+# It is better to fail now than to fail after taking the screenshot but before saving it.
+if [ ! -w "${OUTPUT_DIR}" ]; then
+    log "ERROR" "Output directory '${OUTPUT_DIR}' is not writable."
+    exit 1
+fi
+
+# --- Main Logic ---
+
+log "DEBUG" "Starting device discovery..."
+
+FOUND_DEVICES=false
+
+while read -r device_serial; do
+    FOUND_DEVICES=true
+    log "INFO" "Processing device: ${device_serial}"
+
+    log "DEBUG" "Querying SurfaceFlinger for displays on ${device_serial}..."
+    
+    # Capture display IDs into an array
+    mapfile -t display_ids < <(adb -s "${device_serial}" shell dumpsys SurfaceFlinger --display-id 2>/dev/null | cut -d" " -f 2 || true)
+
+    if [ ${#display_ids[@]} -eq 0 ]; then
+        log "ERROR" "No displays found for ${device_serial}. Device might be locked, offline, or unauthorized."
+        continue
+    fi
+
+    for display_id in "${display_ids[@]}"; do
+        # Sanitize Display ID
+        display_id=$(echo "${display_id}" | tr -d '\r')
+        
+        current_time=$(date +%Y%m%d_%H%M%S)
+        # Construct full path safely
+        filename="screen_${device_serial}_disp-${display_id}_${current_time}.png"
+        filepath="${OUTPUT_DIR}/${filename}"
+
+        log "INFO" "Capturing Display ${display_id} -> ${filepath}"
+        
+        # Capture Screenshot
+        if adb -s "${device_serial}" exec-out screencap -p -d "${display_id}" > "${filepath}" 2>/dev/null; then
+            
+            if [ -s "${filepath}" ]; then
+                log "DEBUG" "Capture successful: ${filepath}"
+            else
+                log "ERROR" "File '${filepath}' is empty. Capture failed silently."
+                rm -f "${filepath}"
+            fi
+        else
+            log "ERROR" "Failed to capture screenshot from Display ${display_id}."
+            [ -f "${filepath}" ] && rm -f "${filepath}"
+        fi
+    done
+
+done < <(adb devices | awk '$2 == "device" {print $1}')
+
+if [ "${FOUND_DEVICES}" = false ]; then
+    log "INFO" "No authorized devices connected."
+fi
+
+log "DEBUG" "Script execution completed."

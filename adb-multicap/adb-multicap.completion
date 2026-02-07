@@ -1,0 +1,30 @@
+_adb_multicap_completions()
+{
+    local cur prev opts
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+    
+    # The list of available flags
+    opts="-h --help -v --verbose -o --output --version"
+
+    case "${prev}" in
+        -o|--output)
+            # If the previous arg was -o, suggest DIRECTORIES only
+            COMPREPLY=( $(compgen -d -- "${cur}") )
+            return 0
+            ;;
+        *)
+            ;;
+    esac
+
+    # If the current word starts with hyphen, suggest flags
+    if [[ ${cur} == -* ]] ; then
+        COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+        return 0
+    fi
+}
+
+# Register the function for your script name
+complete -F _adb_multicap_completions adb-multicap
+
