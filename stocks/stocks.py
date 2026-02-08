@@ -177,7 +177,7 @@ def main() -> None:
         "--out_folder",
         type=Path,
         default=None,
-        help="Destination folder for organized reports.\nUse input folder if not devined.",
+        help="Destination folder for organized reports.\nUse input folder if not defined.",
     )
     parser.add_argument(
         "-m",

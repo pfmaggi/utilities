@@ -9,12 +9,15 @@ extracted data.
 
 The script accepts the following command-line arguments:
 
-- `-i, --in_folder`: Specifies the folder where the stock vesting reports are located.
+- `-i, --in_folder`: Specifies the folder where the stock vesting reports are
+  located.
   - Default: `./reports/`
-- `-o, --out_folder`: Specifies the folder where the processed reports will be organized.
-  - Default: `output`
+- `-o, --out_folder`: Specifies the folder where the processed reports will be
+  organized.
+  - Default: input folder
 - `-m, --move`: When this flag is present, the script will move and rename the report files into a structured directory based on the release year.
-- `-w, --write-csv`: When this flag is present, the script will write the extracted data to a CSV file named `stocks.csv` in the current directory.
+- `-w, --write-csv`: When this flag is present, the script will write the
+  extracted data to a CSV file named `stocks.csv` in the output directory.
 
 ## Examples
 
