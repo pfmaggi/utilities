@@ -67,3 +67,26 @@ To perform all operations at once—process reports from a custom folder, organi
 ```bash
 ./stocks.py -i my_reports -o processed_reports -m -w
 ```
+
+## Development notes
+
+The script uses [Astral's `uv`][1] to run without having to install the pypdf
+module.
+
+The script uses Astral's `ruff` and Astral's `ty` to check for errors. To run
+`ty` it is necessary to create a venv and install the pypdf package in it:
+
+```
+uv venv
+uv pip install pypdf
+source .venv/bin/activate
+ty check stocks.py
+```
+
+It is possible to run `ruff` and `ty` without installing them using `uvx`:
+
+```
+uvx ruff@latest check .
+```
+
+[1]: https://docs.astral.sh/uv/

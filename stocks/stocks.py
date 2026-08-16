@@ -35,9 +35,10 @@ import csv
 import logging
 import re
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import NamedTuple, Pattern
+from re import Pattern
+from typing import NamedTuple
 
 import pypdf
 
@@ -54,7 +55,7 @@ RE_VEST_PRICE: Pattern = re.compile(r".*FMV.?@.?Vest: (\$\d?,?\d{2,3}.\d{4})")
 RE_QTY_RELEASED: Pattern = re.compile(r".*Quantity.?Released: (\d{1,3}\.\d{4}\s?)")
 RE_QTY_NET: Pattern = re.compile(r".*Net.?Quantity: (\d{1,3}\.\d{4}\s?)")
 
-SPLIT_DATE = datetime(2022, 7, 15)
+SPLIT_DATE = datetime(2022, 7, 15, tzinfo=UTC)
 SPLIT_FACTOR = 20.0
 
 
@@ -72,8 +73,6 @@ class StockData(NamedTuple):
 class PDFParsingError(Exception):
     """Custom exception for failing to parse expected fields in PDF."""
 
-    pass
-
 
 def organize_report(
     release_date_str: str, award_id: str, original_path: Path, output_dir: Path
@@ -82,7 +81,7 @@ def organize_report(
     Moves and renames the report into a Year-based directory structure.
     """
     try:
-        release_dt = datetime.strptime(release_date_str, "%Y/%m/%d")
+        release_dt = datetime.strptime(release_date_str, "%Y/%m/%d").astimezone(UTC)
         year_folder = output_dir / str(release_dt.year)
         year_folder.mkdir(parents=True, exist_ok=True)
 
@@ -133,8 +132,8 @@ def parse_pdf(pdf_path: Path) -> StockData | None:
         raw_qty_net = extract_field(RE_QTY_NET, content, "Qty Net")
 
         # Format Dates
-        award_dt = datetime.strptime(raw_award_date, "%d-%b-%Y")
-        release_dt = datetime.strptime(raw_release_date, "%d-%b-%Y")
+        award_dt = datetime.strptime(raw_award_date, "%d-%b-%Y").astimezone(UTC)
+        release_dt = datetime.strptime(raw_release_date, "%d-%b-%Y").astimezone(UTC)
 
         # Handle Stock Split Logic
         qty_rel_float = float(raw_qty_released)
@@ -156,8 +155,8 @@ def parse_pdf(pdf_path: Path) -> StockData | None:
     except (PDFParsingError, ValueError) as e:
         logger.error(f"Skipping {pdf_path.name}: {e}")
         return None
-    except Exception as e:
-        logger.exception(f"Unexpected error processing {pdf_path.name}: {e}")
+    except Exception:
+        logger.exception(f"Unexpected error processing {pdf_path.name}")
         return None
 
 
@@ -204,7 +203,7 @@ def main() -> None:
 
     # Gather PDF files
     # rglob allows recursive search easily
-    pdf_files = sorted(list(args.in_folder.rglob("*.pdf")))
+    pdf_files = sorted(args.in_folder.rglob("*.pdf"))
     logger.info(f"Found {len(pdf_files)} PDF documents.")
 
     results: list[StockData] = []
