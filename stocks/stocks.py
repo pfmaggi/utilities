@@ -81,7 +81,7 @@ def organize_report(
     Moves and renames the report into a Year-based directory structure.
     """
     try:
-        release_dt = datetime.strptime(release_date_str, "%Y/%m/%d").astimezone(UTC)
+        release_dt = datetime.strptime(release_date_str, "%Y/%m/%d").replace(tzinfo=UTC)
         year_folder = output_dir / str(release_dt.year)
         year_folder.mkdir(parents=True, exist_ok=True)
 
@@ -132,8 +132,8 @@ def parse_pdf(pdf_path: Path) -> StockData | None:
         raw_qty_net = extract_field(RE_QTY_NET, content, "Qty Net")
 
         # Format Dates
-        award_dt = datetime.strptime(raw_award_date, "%d-%b-%Y").astimezone(UTC)
-        release_dt = datetime.strptime(raw_release_date, "%d-%b-%Y").astimezone(UTC)
+        award_dt = datetime.strptime(raw_award_date, "%d-%b-%Y").replace(tzinfo=UTC)
+        release_dt = datetime.strptime(raw_release_date, "%d-%b-%Y").replace(tzinfo=UTC)
 
         # Handle Stock Split Logic
         qty_rel_float = float(raw_qty_released)
